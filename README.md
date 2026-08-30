@@ -1,98 +1,438 @@
-<div align="center" id="sglangtop">
-<img src="https://raw.githubusercontent.com/sgl-project/sglang/main/assets/logo.png" alt="logo" width="400" margin="10px"></img>
+# One SGLang runtime, two Qwen3.8 configurations, one RTX PRO 6000
 
-[![PyPI](https://img.shields.io/pypi/v/sglang)](https://pypi.org/project/sglang)
-![PyPI - Downloads](https://static.pepy.tech/badge/sglang?period=month)
-[![license](https://img.shields.io/github/license/sgl-project/sglang.svg)](https://github.com/sgl-project/sglang/tree/main/LICENSE)
-[![issue resolution](https://img.shields.io/github/issues-closed-raw/sgl-project/sglang)](https://github.com/sgl-project/sglang/issues)
-[![open issues](https://img.shields.io/github/issues-raw/sgl-project/sglang)](https://github.com/sgl-project/sglang/issues)
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/sgl-project/sglang)
+> One optimized SGLang runtime for a single RTX PRO 6000, with qualified
+> launch configurations for both Qwen3.8-27B/DFlash2 and Qwen3.8 Flash-Next.
 
-</div>
+This repository contains the complete SGLang-derived source used on one
+NVIDIA RTX PRO 6000 Blackwell Workstation Edition (96 GB, SM120, TP=1). It is
+not two builds: both model configurations run from the same patched source.
 
---------------------------------------------------------------------------------
+- **Qwen3.8-27B** pairs an FP8 target with `incoai/Qwen3.8-27B-DFlash2`.
+- **Qwen3.8 Flash-Next** pairs an NVFP4 target with its native NEXTN MTP layer.
 
-<p align="center">
-<a href="https://www.sglang.io/"><b>🌐 Website</b></a> |
-<a href="https://lmsys.org/blog/"><b>Blog</b></a> |
-<a href="https://docs.sglang.io/"><b>Documentation</b></a> |
-<a href="https://roadmap.sglang.io/"><b>Roadmap</b></a> |
-<a href="https://slack.sglang.io/"><b>Join Slack</b></a> |
-<a href="https://meet.sglang.io/"><b>Weekly Dev Meeting</b></a> |
-<a href="https://github.com/sgl-project/sgl-learning-materials?tab=readme-ov-file#slides"><b>Slides</b></a>
-</p>
+Flash-Next is day-one engineering. It has extensive qualification on this exact
+machine—including 524K context, multimodal input, reasoning, tools, agentic
+workloads, CUDA-graph recovery, and persistent prefix restoration—but it may
+still contain rough edges or hardware/model-specific assumptions.
 
-## News
-- [2026/07] 🔥 SGLang and Miles add day-0 support for Kimi K3 ([blog](https://lmsys.org/blog/2026-07-27-kimi-k3-day0-support/)).
-- [2026/07] RadixArk and Google bring full SGLang features to TPUs ([blog](https://lmsys.org/blog/2026-07-30-sglang-google-tpu/)).
-- [2026/07] Serving GLM5.2 NVFP4 agentic workloads with SGLang: Reaching 500 TPS in two weeks ([blog](https://lmsys.org/blog/2026-07-13-glm52-optimization/)).
-- [2026/06] 🔥 The next generation of speculative decoding: DFlash and Spec V2 ([blog](https://lmsys.org/blog/2026-06-15-next-generation-speculative-decoding-dflash-v2/)).
-- [2026/06] SGLang provides day-0 support for latest open models ([Nemotron 3 Ultra](https://lmsys.org/blog/2026-06-04-nvidia-run-nemotron-3-ultra/), [Nemotron 3 Super](https://lmsys.org/blog/2026-03-11-run-nvidia-nemotron-3-super/), [Higgs Audio v3 TTS](https://lmsys.org/blog/2026-06-04-higgs-audio-v3-tts/)).
-- [2026/04] 🔥 DeepSeek-V4 on Day 0: From Fast Inference to Verified RL with SGLang and Miles ([blog](https://lmsys.org/blog/2026-04-25-deepseek-v4/)).
-- [2026/02] 🔥 Unlocking 25x Inference Performance with SGLang on NVIDIA GB300 NVL72 ([blog](https://lmsys.org/blog/2026-02-20-gb300-inferencex/)).
-- [2026/01] SGLang Diffusion accelerates video and image generation ([blog](https://lmsys.org/blog/2026-01-16-sglang-diffusion/)).
+## Validation suite
 
-<details>
-<summary>More</summary>
+The canonical test suite used to qualify these runtimes—including reasoning,
+tool calling, long-context needles, vision, and concurrent decode—is maintained
+in [`jpezzulli/pennyroyal-validation`](https://github.com/jpezzulli/pennyroyal-validation).
+This repository contains the runtime source, configuration, and measured
+results; `pennyroyal-validation` contains the reusable tests and result catalog.
 
-- [2025/12] SGLang provides day-0 support for latest open models ([MiMo-V2-Flash](https://lmsys.org/blog/2025-12-16-mimo-v2-flash/), [Nemotron 3 Nano](https://lmsys.org/blog/2025-12-15-run-nvidia-nemotron-3-nano/), [Mistral Large 3](https://github.com/sgl-project/sglang/pull/14213), [LLaDA 2.0 Diffusion LLM](https://lmsys.org/blog/2025-12-19-diffusion-llm/), [MiniMax M2](https://lmsys.org/blog/2025-11-04-miminmax-m2/)).
-- [2025/11] SGLang Diffusion accelerates video and image generation ([blog](https://lmsys.org/blog/2025-11-07-sglang-diffusion/)).
-- [2025/10] SGLang now runs natively on TPU with the SGLang-Jax backend ([blog](https://lmsys.org/blog/2025-10-29-sglang-jax/)).
-- [2025/10] PyTorch Conference 2025 SGLang Talk ([slide](https://github.com/sgl-project/sgl-learning-materials/blob/main/slides/sglang_pytorch_2025.pdf)).
-- [2025/10] SGLang x Nvidia SF Meetup on 10/2 ([recap](https://x.com/lmsysorg/status/1975339501934510231)).
-- [2025/09] Deploying DeepSeek on GB200 NVL72 with PD and Large Scale EP (Part II): 3.8x Prefill, 4.8x Decode Throughput ([blog](https://lmsys.org/blog/2025-09-25-gb200-part-2/)).
-- [2025/09] SGLang Day 0 Support for DeepSeek-V3.2 with Sparse Attention ([blog](https://lmsys.org/blog/2025-09-29-deepseek-V32/)).
-- [2025/08] SGLang x AMD SF Meetup on 8/22: Hands-on GPU workshop, tech talks by AMD/xAI/SGLang, and networking ([Roadmap](https://github.com/sgl-project/sgl-learning-materials/blob/main/slides/amd_meetup_sglang_roadmap.pdf), [Large-scale EP](https://github.com/sgl-project/sgl-learning-materials/blob/main/slides/amd_meetup_sglang_ep.pdf), [Highlights](https://github.com/sgl-project/sgl-learning-materials/blob/main/slides/amd_meetup_highlights.pdf), [AITER/MoRI](https://github.com/sgl-project/sgl-learning-materials/blob/main/slides/amd_meetup_aiter_mori.pdf), [Wave](https://github.com/sgl-project/sgl-learning-materials/blob/main/slides/amd_meetup_wave.pdf)).
-- [2025/08] SGLang provides day-0 support for OpenAI gpt-oss model ([instructions](https://github.com/sgl-project/sglang/issues/8833))
-- [2025/06] SGLang, the high-performance serving infrastructure powering trillions of tokens daily, has been awarded the third batch of the Open Source AI Grant by a16z ([a16z blog](https://a16z.com/advancing-open-source-ai-through-benchmarks-and-bold-experimentation/)).
-- [2025/06] Deploying DeepSeek on GB200 NVL72 with PD and Large Scale EP (Part I): 2.7x Higher Decoding Throughput ([blog](https://lmsys.org/blog/2025-06-16-gb200-part-1/)).
-- [2025/05] Deploying DeepSeek with PD Disaggregation and Large-scale Expert Parallelism on 96 H100 GPUs ([blog](https://lmsys.org/blog/2025-05-05-large-scale-ep/)).
-- [2025/03] Supercharge DeepSeek-R1 Inference on AMD Instinct MI300X ([AMD blog](https://rocm.blogs.amd.com/artificial-intelligence/DeepSeekR1-Part2/README.html))
-- [2025/03] SGLang Joins PyTorch Ecosystem: Efficient LLM Serving Engine ([PyTorch blog](https://pytorch.org/blog/sglang-joins-pytorch/))
-- [2025/02] Unlock DeepSeek-R1 Inference Performance on AMD Instinct™ MI300X GPU ([AMD blog](https://rocm.blogs.amd.com/artificial-intelligence/DeepSeekR1_Perf/README.html))
-- [2025/01] SGLang provides day one support for DeepSeek V3/R1 models on NVIDIA and AMD GPUs with DeepSeek-specific optimizations. ([instructions](https://github.com/sgl-project/sglang/tree/main/benchmark/deepseek_v3), [AMD blog](https://www.amd.com/en/developer/resources/technical-articles/amd-instinct-gpus-power-deepseek-v3-revolutionizing-ai-development-with-sglang.html), [10+ other companies](https://x.com/lmsysorg/status/1887262321636221412))
-- [2024/12] v0.4 Release: Zero-Overhead Batch Scheduler, Cache-Aware Load Balancer, Faster Structured Outputs ([blog](https://lmsys.org/blog/2024-12-04-sglang-v0-4/)).
-- [2024/10] The First SGLang Online Meetup ([slides](https://github.com/sgl-project/sgl-learning-materials?tab=readme-ov-file#the-first-sglang-online-meetup)).
-- [2024/09] v0.3 Release: 7x Faster DeepSeek MLA, 1.5x Faster torch.compile, Multi-Image/Video LLaVA-OneVision ([blog](https://lmsys.org/blog/2024-09-04-sglang-v0-3/)).
-- [2024/07] v0.2 Release: Faster Llama3 Serving with SGLang Runtime (vs. TensorRT-LLM, vLLM) ([blog](https://lmsys.org/blog/2024-07-25-sglang-llama3/)).
-- [2024/02] SGLang enables **3x faster JSON decoding** with compressed finite state machine ([blog](https://lmsys.org/blog/2024-02-05-compressed-fsm/)).
-- [2024/01] SGLang provides up to **5x faster inference** with RadixAttention ([blog](https://lmsys.org/blog/2024-01-17-sglang/)).
-- [2024/01] SGLang powers the serving of the official **LLaVA v1.6** release demo ([usage](https://github.com/haotian-liu/LLaVA?tab=readme-ov-file#demo)).
+## Why this runtime exists
 
-</details>
+The important work is architectural, not merely a collection of launch flags:
 
-## About
-SGLang is a high-performance serving framework for large language models and multimodal models.
-It is designed to deliver low-latency and high-throughput inference across a wide range of setups, from a single GPU to large distributed clusters.
-Its core features include:
+- DFlash2 integration for Qwen3.8-27B, with the selector inside the draft CUDA
+  graph, fused draft KV materialization, and fixed-width TRTLLM-MHA/XQA target
+  verification on SM120.
+- Native NEXTN MTP for Flash-Next with QSA index sharing, recovery graphs, and
+  `gdn_mtp_cache_mode=none`.
+- FlashInfer GDN decode and prefill for Flash-Next, plus a deliberately narrow
+  SM120 FlashInfer WY output-only RecoverSSM path.
+- QSA sparse attention: Triton sparse-GQA prefill, the FlashInfer QSA wrapper
+  resolving to XQA on SM120, and `sgl-kernel` top-k.
+- FlashInfer CUTLASS MoE for the Flash-Next target and native-MTP layer.
+- Correct three-axis multimodal mRoPE in the fused QK RMSNorm+RoPE kernel.
+- Target, draft, verify, prefill, and accepted-state recovery CUDA graphs.
+- FP8 KV and 524,288-token factor-2 YaRN for both launch configurations.
+- HiCache/NIXL persistence for complete hybrid state—not KV alone—including
+  DFlash2 side state or Flash-Next GDN, Qwen4 PLE, and compressed QSA state.
+- Restart restoration, representation-specific FILE namespaces, and radix-
+  prefix reuse followed by long continuation.
+- Measured reasoning, tool-calling, vision, long-context needle, controlled
+  decode, and real agentic behavior.
 
-- **Fast Runtime**: Provides efficient serving with RadixAttention for prefix caching, a zero-overhead CPU scheduler, prefill-decode disaggregation, speculative decoding, continuous batching, paged attention, tensor/pipeline/expert/data parallelism, structured outputs, chunked prefill, quantization (FP4/FP8/INT4/AWQ/GPTQ), and multi-LoRA batching.
-- **Broad Model Support**: Supports a wide range of language models (Llama, Qwen, DeepSeek, Kimi, GLM, GPT, Gemma, Mistral, etc.), embedding models (e5-mistral, gte, mcdse), reward models (Skywork), and diffusion models (WAN, Qwen-Image), with easy extensibility for adding new models. Compatible with most Hugging Face models and OpenAI APIs.
-- **Extensive Hardware Support**: Runs on NVIDIA GPUs (GB200/B300/H100/A100/Spark/5090), AMD GPUs (MI355/MI300), Intel Xeon CPUs, Google TPUs, Ascend NPUs, and more.
-- **Active Community**: SGLang is open-source and supported by a vibrant community with widespread industry adoption, powering over 400,000 GPUs worldwide.
-- **RL & Post-Training Backbone**: SGLang is a proven rollout backend used for training many frontier models, with native RL integrations and adoption by well-known post-training frameworks such as [**AReaL**](https://github.com/inclusionAI/AReaL), [**Miles**](https://github.com/radixark/miles), [**slime**](https://github.com/THUDM/slime), [**Tunix**](https://github.com/google/tunix), [**verl**](https://github.com/volcengine/verl) and more.
+## Published identity
 
-## Getting Started
-- [Install SGLang](https://docs.sglang.io/get_started/install.html)
-- [Quick Start](https://docs.sglang.io/basic_usage/send_request.html)
-- [Backend Tutorial](https://docs.sglang.io/basic_usage/openai_api_completions.html)
-- [Frontend Tutorial](https://docs.sglang.io/references/frontend/frontend_tutorial.html)
-- [Contribution Guide](https://docs.sglang.io/developer_guide/contribution_guide.html)
+| Item | Value |
+|---|---|
+| Canonical branch | `pennyroyal-main-sm120-final` |
+| Current executable source | `fb1216c6c459cb024e709eba892d9e7ded103688` |
+| Current release tag | `pennyroyal-v2.1.1` |
+| Initial unified dated tag | `sglang-rtxpro6000-20260827` |
+| Earlier 27B dated tag | `qwen38-dflash2-pro6000-20260824` |
+| Upstream integration base | `e7e78940168f3ba65c762a6f82fd8bc5b6ee04e3` |
+| Installed SGLang | `0.5.19.dev490+gfb1216c6c` |
+| Python / PyTorch | `3.12.13` / `2.13.0+cu130` |
+| CUDA / compiler | CUDA `13.3` (NVCC `13.3.73`) / GCC `15.3.1` |
+| FlashInfer / NIXL | `0.6.17` / `1.4.0` |
+| GPU / driver | RTX PRO 6000 96 GB, SM120 / `610.57.04` |
 
-## Benchmark and Performance
-Learn more in the release blogs: [v0.2 blog](https://lmsys.org/blog/2024-07-25-sglang-llama3/), [v0.3 blog](https://lmsys.org/blog/2024-09-04-sglang-v0-3/), [v0.4 blog](https://lmsys.org/blog/2024-12-04-sglang-v0-4/), [Large-scale expert parallelism](https://lmsys.org/blog/2025-05-05-large-scale-ep/), [GB200 rack-scale parallelism](https://lmsys.org/blog/2025-09-25-gb200-part-2/), [GB300 long context](https://lmsys.org/blog/2026-02-19-gb300-longctx/).
+The current documentation commit sits above the executable source. It does not
+change `python/`, `rust/`, or the kernel trees. Exact source lineage and current
+upstream status are in [CHANGES.md](CHANGES.md) and
+[PROVENANCE.md](PROVENANCE.md).
 
-## Adoption and Sponsorship
-SGLang has been deployed at large scale, generating trillions of tokens in production each day. It is trusted and adopted by a wide range of leading enterprises and institutions, including xAI, NVIDIA, AMD, Intel, LinkedIn, Cursor, Oracle Cloud, Google Cloud, Microsoft Azure, AWS, Atlas Cloud, Voltage Park, Nebius, DataCrunch, Novita, RunPod, InnoMatrix, Modal, MIT, UCLA, the University of Washington, Stanford, UC Berkeley, Tsinghua University, Baseten, Baidu, AntGroup, Alibaba, Tencent, and other major technology organizations.
-As an open-source LLM inference engine, SGLang has become the de facto industry standard, with deployments running on over 400,000 GPUs worldwide.
-SGLang is currently hosted under the non-profit open-source organization [LMSYS](https://lmsys.org/about/).
+## Qualified configuration matrix
 
-<img src="https://raw.githubusercontent.com/sgl-project/sgl-learning-materials/refs/heads/main/slides/adoption.png" alt="logo" width="800" margin="10px"></img>
+Rows intentionally separate representation, datatype, backend, and capacity.
+The BF16 runtime dtype is not presented as a claim that every quantized kernel
+executes or accumulates entirely in BF16.
 
-## Contact Us
-For enterprises interested in adopting or deploying SGLang at scale, including technical consulting, sponsorship opportunities, or partnership inquiries, please contact us at [sglang@lmsys.org](mailto:sglang@lmsys.org).
+| Property | Qwen3.8-27B + DFlash2 | Qwen3.8 Flash-Next |
+|---|---|---|
+| Target checkpoint | `orcarouter/Qwen3.8-27B-Uncensored-FP8` family | `RadixArk/Qwen3.8-Flash-Next-NVFP4` |
+| Target weight format | block FP8 E4M3, 128x128 blocks | ModelOpt NVFP4, group size 16 on selected Linear modules |
+| Quantized-path activations | dynamic FP8 E4M3 | NVFP4 input activations on selected Linear modules |
+| Runtime dtype for unquantized tensors | BF16; includes excluded layers and BF16 `lm_head` | BF16; includes ignored layers, native MTP, PLE, QSA/GDN state-facing tensors, and vision |
+| Target KV datatype | FP8 E4M3 | FP8 E4M3 |
+| Speculative KV datatype | DFlash2 draft: FP8 E4M3 | native-MTP: FP8 E4M3 |
+| Recurrent/GDN SSM state | FP32 | BF16 |
+| Convolution state | BF16 | BF16 |
+| MoE backend | Triton FP8 MoE; auto resolves to Triton with A2A `none` | FlashInfer CUTLASS for target and native MTP |
+| Target attention | FlashInfer prefill; TRTLLM-MHA/XQA decode and fixed-width verify | QSA Triton sparse prefill; FlashInfer QSA wrapper resolving to XQA for sparse decode; general attention FlashInfer |
+| Linear/GDN attention | Triton decode, prefill, and state-writing verify | FlashInfer decode/prefill; WY output-only verify/recovery in `none` mode |
+| Speculative backend | DFlash2, 8 draft tokens, 2,048-token window | native NEXTN, 3 steps, top-k 1, 4 draft tokens |
+| Served context | 524,288, factor-2 YaRN target and draft | 524,288, factor-2 YaRN |
+| KV page size | 64 | 64 |
+| Current GPU KV capacity | 1,118,784 target and draft tokens | 824,384 target and native-MTP tokens |
+| Mamba capacity | 24 slots; maximum 5 retained states/path | 24 slots; `extra_buffer`, tracking interval 64 |
+| HiCache/NIXL | 96 GB configured host tier; target KV + Mamba/GDN + DFlash2 state | 32 GB configured host tier; packed target/native-MTP KV + GDN + PLE + QSA keys |
+| Maximum active requests | 4 | 4 |
 
-Long-term active SGLang contributors are eligible for coding agent sponsorship, such as Cursor, Claude Code, or OpenAI Codex. Email [sglang@lmsys.org](mailto:sglang@lmsys.org) with your most important commits or pull requests.
+The current 27B launcher uses the 24-slot/five-state setting qualified on
+2026-08-26. The earlier 2026-08-24 performance release used 16 slots, a
+three-state path cap, and a 1,194,496-token KV pool. Both campaigns are retained
+in [RESULTS.md](RESULTS.md) rather than silently merging their allocations.
 
-## Acknowledgment
-We learned the design and reused code from the following projects: [Guidance](https://github.com/guidance-ai/guidance), [vLLM](https://github.com/vllm-project/vllm), [LightLLM](https://github.com/ModelTC/lightllm), [FlashInfer](https://github.com/flashinfer-ai/flashinfer), [Outlines](https://github.com/outlines-dev/outlines), and [LMQL](https://github.com/eth-sri/lmql).
+## Resolved backends: Qwen3.8-27B/DFlash2
+
+| Component or phase | Resolved implementation | How selected or enabled | Evidence |
+|---|---|---|---|
+| Target prefill attention | FlashInfer | explicit hybrid prefill backend | 64K and 490K controlled prefill |
+| Target decode attention | TRTLLM-MHA with XQA | explicit decode backend; SM120 supported path | controlled and agentic decode |
+| Fixed-width target verification | TRTLLM-MHA/XQA with packed causal mask | local `0f159cd545` | graph-metadata regression; 1x/4x decode |
+| Linear/GDN decode, prefill, verify | Triton | resolved linear backend | startup configuration and long-context suite |
+| Target FP8 MoE | Triton | `auto` + A2A `none` resolves `Fp8MoEMethod` to Triton | server args plus source resolver |
+| DFlash2 draft attention | FlashInfer | explicit draft backend | draft-runner startup line |
+| Draft local convolution | DFlash2 local-convolution path | merged upstream PR #35371 | DFlash2 startup and decode |
+| Candidate selection | folded into draft CUDA graph | upstream DFlash2 integration | graph-capture startup line |
+| DFlash fused KV materialization | enabled, 5 layers / 8 KV heads / 128 head dim | upstream DFlash2 integration | allocation/startup line |
+| Multimodal attention | `triton_attn` | automatic | startup log; vision smoke |
+| Multimodal rotary | fused three-axis mRoPE | local `64ecd64924`, PR #35744 | numerical kernel tests and vision |
+| Sampling / grammar | FlashInfer / XGrammar | automatic | startup log; reasoning and tools |
+| HiCache transfer | NIXL POSIX, io_uring, O_DIRECT | explicit storage backend | restart and concurrent restoration |
+| Persistent representation | target KV + Mamba/GDN + DFlash2 sidecar | local NIXL integration | namespace and restore qualification |
+
+The selected 27B target keeps `lm_head` in BF16. The quantized-head selector
+from upstream PR #35496 is present in the base but is not the source of this
+checkpoint's measured speed. No separate local DeepGEMM SM120 patch is claimed;
+this FP8 configuration resolves MoE to Triton.
+
+## Resolved backends: Qwen3.8 Flash-Next
+
+| Component or phase | Resolved implementation | How selected or enabled | Evidence |
+|---|---|---|---|
+| Target GDN decode | `FlashInferGDNKernel` | narrow phase override | startup dispatcher; 1x/4x decode |
+| Target GDN prefill | `FlashInferGDNKernel` | narrow phase override | 64K/490K prefill and needles |
+| Native-MTP draft decode | `FlashInferGDNKernel` | shared GDN dispatch | draft CUDA graphs and live decode |
+| Native-MTP draft extend | `FlashInferGDNKernel` | shared GDN dispatch | draft extend graph capture |
+| Active GDN target verification | FlashInfer WY output-only | local `280825c3e2`, `none` mode only | direct state parity and graph replay |
+| Ordinary/tree state-writing verification | `TritonGDNKernel` | architecture gate deliberately preserved | non-`none` source dispatch and focused tests |
+| Accepted-state recovery | FlashInfer WY output-only | narrow SM120 RecoverSSM route | recovery graphs BS 1-4; long continuation |
+| QSA sparse prefill | Triton sparse GQA | model path + FP8 tile fix `95da38fb3b` | 64K/490K exact qualification |
+| QSA sparse decode | FlashInfer QSA wrapper resolving to XQA | SM120 wrapper dispatch `c1da0eef56`, narrowed to exact SM120 by `8de07a058f`; FlashInfer selects XQA on SM120 | direct backend probe and live decode |
+| QSA top-k | `sgl-kernel` | automatic | startup resolution |
+| QSA MTP index sharing | enabled | model path | startup line and shared-index tests |
+| Target MoE | FlashInfer CUTLASS | automatic ModelOpt-NVFP4 resolution | startup resolution and live tests |
+| Native-MTP MoE | FlashInfer CUTLASS | automatic speculative resolution | startup resolution and live tests |
+| HyperConnection Mix | persistent Triton Mix | automatic SM120 fallback | HC numerical tests; FlashInfer gate retained |
+| HyperConnection Combine | fused SGLang CUDA | Qwen4 model path | kernel tests and full suite |
+| Multimodal attention | `triton_attn` | automatic | full 1,024-token vision validation |
+| Sampling / grammar | FlashInfer / XGrammar | automatic | startup log; reasoning and tool suite |
+| HiCache transfer | NIXL POSIX, io_uring, O_DIRECT | explicit storage backend | 64K/490K restart restoration |
+| Persistent representation | packed target/native-MTP KV + complete GDN/PLE siblings + compressed QSA keys | local hybrid-pool integration | restart restore, needles, continuation |
+
+## SM120 enablement was scoped, not indiscriminate
+
+Several upstream checks treated SM100 as the only eligible architecture even
+when an underlying kernel already compiled for SM120. This runtime distinguishes
+three cases:
+
+1. **Explicit phase override.** Automatic GDN selection used an SM100 helper and
+   therefore did not select FlashInfer on SM120. FlashInfer 0.6.17 already
+   supported the BF16 decode and prefill operations used here. The launcher
+   selects only those phases with `--linear-attn-decode-backend flashinfer` and
+   `--linear-attn-prefill-backend flashinfer`. Long prefill, exact needles,
+   decode, and vision/reasoning qualification cover the resulting runtime.
+
+2. **Narrow source integration.** RecoverSSM needed FlashInfer WY output-only
+   state output and accepted-state recovery. FlashInfer already contained an
+   `sm_120a` implementation, but SGLang did not route SM120 into it. Commit
+   `280825c3e2` enables only the output/recovery route used by
+   `gdn_mtp_cache_mode=none` and preserves Qwen4 PLE accepted-state commit
+   ordering. Direct tests cover all accepted lengths for four draft tokens,
+   batch sizes 1-4, mixed acceptance, positions 63/64/65, `extra_buffer`, prefix
+   restoration, retraction, long continuation, and captured-graph replay.
+
+3. **QSA wrapper enabled, backend distinguished.** Commit `c1da0eef56` lets
+   SM120 enter FlashInfer's page-aligned QSA decode wrapper, while `8de07a058f`
+   adopts upstream #36806's exact `(12, 0)` gate so SM121/GB10 is not admitted.
+   On SM120 the wrapper resolves to XQA, an existing supported implementation;
+   it does not select TRTLLM-Gen. No upstream SM100 throughput claim is
+   attributed to Penny's SM120 results.
+
+4. **Incompatible gates deliberately retained.** Forced TRTLLM-Gen fails with
+   `Unsupported architecture`. Bypassing the guard and loading the exact
+   BF16-Q/FP8-KV/H256/P64 cubin directly returns
+   `CUDA_ERROR_NO_BINARY_FOR_GPU (209)`: the binary targets SM100 and contains
+   the `sm10x_tcgen05` instruction family unavailable on SM120. Supporting it
+   would require kernel/compiler adaptation upstream of SGLang; see
+   [TensorRT-LLM #11799](https://github.com/NVIDIA/TensorRT-LLM/issues/11799)
+   and [FlashInfer #3628](https://github.com/flashinfer-ai/flashinfer/issues/3628).
+   Ordinary FlashInfer state-writing GDN verification also remains gated and
+   uses Triton, while FlashInfer HyperConnection Mix remains SM100-only and
+   falls back to the qualified persistent Triton Mix.
+
+Other bounded corrections follow the same rule. `0f159cd545` supplies XQA's
+packed mask for fixed-width DFlash2 verification rather than enabling a new
+global attention backend. `64ecd64924` extends the fused rotary kernel to real
+three-axis mRoPE rather than dropping the fused path or ignoring H/W positions.
+
+## Memory recovery and automatic KV sizing
+
+| Flash-Next configuration | Intermediate SSM | Mamba slots | GPU KV capacity |
+|---|---:|---:|---:|
+| BF16 before RecoverSSM | 1.05 GiB | 24 | 745,600 tokens |
+| RecoverSSM `none` mode | 0 | 24 | 824,384 tokens |
+
+The sequence matters:
+
+1. BF16 reduced recurrent-state bytes per slot.
+2. Automatic Mamba sizing then expanded from 21 to 49 slots and consumed much
+   of that saving.
+3. The workload needed far fewer slots; 24 remained above observed demand and
+   returned the rest of the budget to KV.
+4. RecoverSSM removed the separate 1.05 GiB intermediate speculative SSM pool.
+5. With no forced KV-token count, the measured KV pool increased by 78,784
+   tokens—from 745,600 to 824,384, or 10.6%.
+
+The physical pool is removed in `280825c3e2`, but the current
+`kv_cache_configurator.py::_handle_max_mamba_cache` estimator only omits that
+reserve for ReplaySSM, not RecoverSSM `none`. There is no separate allocator
+correction commit in this runtime. The qualified launcher increases
+`--mem-fraction-static` from `.97` to `.981`, approximately the recovered GPU
+fraction, so automatic KV sizing can consume the physically freed memory. The
+824,384-token result was measured, not hard-coded, but the estimator debt is
+real and documented.
+
+## Performance and qualification
+
+These rows are observations from different model configurations and are not a
+single A/B benchmark.
+
+### Flash-Next final campaign — source `64ecd64924`
+
+The published campaign below used `lactd` with the workstation card's fan
+curve active and this relevant power/clock profile:
+
+```yaml
+power_cap: 450.0
+min_core_clock: 210
+max_core_clock: 2750
+gpu_clock_offsets:
+  0: 1000
+mem_clock_offsets:
+  0: 2000
+```
+
+| Test | Result |
+|---|---:|
+| 64K cold prefill | 10,103.70 tok/s |
+| ~490K cold prefill | 7,872.15 tok/s; 3/3 exact needles |
+| 1x 1,024-token decode | 171.09 tok/s |
+| 4x 1,024-token synchronized batch | 427.54 tok/s aggregate |
+| MTP mean accepted length / rate | 2.58 / 52.74% |
+| Reasoning | 97.49/100 across 139,863 completion tokens |
+| Tools | 30/30 exact calls and semantically correct after review |
+| Vision | complete 1,024-token validation passed |
+| Sealed agentic control | 148.80 tok/s |
+| Natural 3,072-token decode | 162.05 tok/s |
+
+Per-stream post-first-token rates do **not** sum to the synchronized aggregate
+because each stream uses its own interval. The aggregate includes TTFT and the
+batch tail. These results were measured with QSA sparse decode resolving to
+XQA. No matched SM120 end-to-end A/B supports a percentage claim against
+another QSA backend.
+
+### Independent TP=2 FP8 validation
+
+H3PO independently validated this runtime on a dual-GPU TP=2/EP=2 FP8
+deployment with native MTP after removing the optional overlap-plan-stream
+setting. The raw third-party table, corpus description, capacity result, and
+scope limits are preserved in [RESULTS.md](RESULTS.md#independent-tp2-fp8-validation).
+
+### Qwen3.8-27B/DFlash2 dated performance campaign
+
+| Test | Result |
+|---|---:|
+| 64K prefill | 6,163.07 tok/s |
+| 489,921-token prefill | 1,618.31 tok/s; 3/3 exact needles |
+| 1x 1,024-token decode | 108.75 tok/s after first token |
+| 4x 1,024-token decode | 390.23 tok/s aggregate |
+| Reasoning, xhigh / medium | 98.26 / 95.807 |
+| Medium tool suite | 30/30 tool selections and arguments; 29/30 reviewed response discipline |
+
+The cited public TP1 official-FP8/MTP3 community capture is directional rather
+than a strict A/B because checkpoint, runtime, speculation, power, harness,
+output duration, and cache configuration differ.
+
+The current 24-slot/five-state confirmation retained exact long-context
+needles, reached a 96.92 reasoning score across 50,986 completion tokens, and
+used at most 10 of 24 Mamba entries.
+
+### 27B real agentic context behavior
+
+The dated 124-request sample covered 85,156 output tokens and inputs from 183
+to 350,195 tokens. [RESULTS.md](RESULTS.md) preserves the context-band tables,
+overlap treatment, and distinction between completed-request and instantaneous
+telemetry measurements.
+
+### Flash-Next real agentic context behavior
+
+A separate decontaminated 96-request window covered 100,666 output tokens.
+[RESULTS.md](RESULTS.md) preserves its context-band and aggregate tables. The
+first sample after a large prefill was excluded because its telemetry interval
+mixed prefill or idle time with decode.
+
+Detailed definitions, complete 27B context bands, both 27B campaigns, and
+persistence evidence are in [RESULTS.md](RESULTS.md).
+
+## HiCache/NIXL persistence
+
+HiCache/NIXL does not cause GPU-resident decode speed. It provides disposable,
+reusable prefix state across GPU/host eviction and service restart:
+
+```text
+GPU radix state
+  -> page-first HiCache host RAM, kernel I/O, write-through
+  -> NIXL POSIX FILE storage, io_uring + O_DIRECT
+```
+
+Flash-Next restart evidence:
+
+- 63,808 of 63,864 input tokens restored; 56 recomputed.
+- 489,856 of 489,879 restored; 23 recomputed.
+- all three needles exact after restart.
+
+The earlier 27B work also demonstrated 518,528 restored tokens with a six-token
+tail in 14.64 seconds, 60,032-token namespace reuse after restart, A→B→A page-
+size namespace rollback, three concurrent ~60K restores, and a 775,168-token
+three-request concurrent restore with only 320 tail/page-rounding tokens
+computed.
+
+Two portable NIXL fixes from this project remain open upstream: PR #36520
+isolates overlapping path registrations, and PR #36524 bounds bounce-backed
+hybrid transfers. Flash-Next adds complete PLE/GDN/QSA sibling-state persistence
+and load/COW ordering. [MEMORY-AND-PERSISTENCE.md](MEMORY-AND-PERSISTENCE.md)
+documents the representation namespace and actual failure boundaries.
+
+## Build and launch
+
+There is one native build procedure and exactly two canonical launch recipes:
+
+```bash
+uv python install 3.12.13
+uv venv --python 3.12.13 .venv
+source .venv/bin/activate
+
+export CUDA_HOME=/usr/local/cuda
+export CC=/usr/bin/gcc-15 CXX=/usr/bin/g++-15 CUDAHOSTCXX=/usr/bin/g++-15
+export MAX_JOBS=24 CMAKE_BUILD_PARALLEL_LEVEL=24
+export FLASHINFER_NINJA_JOBS=24 FLASHINFER_NVCC_THREADS=4
+export TORCHINDUCTOR_COMPILE_THREADS=24
+
+uv pip install --prerelease=allow --index-strategy unsafe-best-match \
+  --extra-index-url https://docs.sglang.ai/whl/cu130/ \
+  --no-build-isolation -e python
+```
+
+Set `REPO_ROOT`, `CACHE_BASE`, `NIXL_STORAGE_BASE`, and the checkpoint paths,
+then choose one recipe:
+
+```bash
+configs/pennyroyal/serve-qwen38-27b-dflash2.sh
+configs/pennyroyal/serve-flash-next.sh
+```
+
+Do not run them simultaneously on one GPU. [BUILD.md](BUILD.md) records exact
+dependencies and [RUN.md](RUN.md) provides startup assertions, ordinary
+OpenAI-compatible smoke requests, and cold/radix/NIXL cache distinctions.
+
+## Source changes and upstream work
+
+The cumulative history starts with the 2026-08-24 27B release, then layers the
+unified runtime and Flash-Next work on the same source line. The current active
+stack contains 24 commits above its integration base. Major groups are:
+
+- Qwen3.8-27B/DFlash2: independent target/draft overrides, fixed-width XQA mask,
+  NVCC host-compiler identity, request-span observability, and NIXL correctness.
+- Flash-Next: Qwen4 model support, QSA/HC/PLE/native-MTP integration, SM120 QSA
+  decode, FP8 QSA prefill, RecoverSSM, complete hybrid persistence, and mRoPE.
+- v2.1 upstream sync: exact-SM120 QSA routing from #36806 and the Mamba radix
+  ghost-node/speculative tracking correction from #35821, adapted to Penny's
+  fused CUDA and KDA accepted-state paths.
+- v2.1.1 maintenance: accumulated additive sampling penalties are applied
+  correctly during 27B DFlash2 verification; shared HiCache JIT transfers are
+  bound to their torch copy streams and load-back waits for in-flight forward
+  writes for both supported models.
+- Open project PRs: #36520, #36524, and #35584.
+- Closed project submissions retained in runtime history: #35583; transient
+  ragged/DSpARK PR #35586 is documented but not in the active source.
+- Related upstream work: #30967, #35371, #35496, #35744, #35821, #36497,
+  #36644, and #36806.
+
+[CHANGES.md](CHANGES.md) lists every material current commit, the earlier dated
+release hashes, exact PR links/status/heads, affected execution paths, and test
+coverage.
+
+## Scope and limitations
+
+- One RTX PRO 6000, TP=1, exact checkpoint families, and the recorded CUDA,
+  PyTorch, FlashInfer, compiler, NIXL, and SGLang source.
+- SM120 paths were qualified narrowly; unsupported-by-default is not treated as
+  proof of incompatibility, but no architecture gate was globally deleted.
+- Benchmark observations are not guarantees for another system.
+- Flash-Next and 27B results remain separate; neither model's features or
+  numbers are silently attributed to the other.
+- The full published Flash-Next reasoning/tool/vision campaign ran at
+  `64ecd64924`. The v2.1.1 source at `fb1216c6c4` received focused CPU/GPU
+  DFlash, HiCache, hybrid/NIXL, and unified-load-back tests plus ordinary
+  64K/490K/1K/C4 and post-restart NIXL restoration on both supported models.
+  The full reasoning and tool suites were not rerun for this narrow update.
+- NIXL cleaner thresholds are whole-filesystem occupancy percentages, not an
+  absolute directory byte quota.
+
+See [LIMITATIONS.md](LIMITATIONS.md) for measurement and reproducibility detail.
+
+## Documentation map
+
+- [BUILD.md](BUILD.md) — one native build and dependency identity.
+- [RUN.md](RUN.md) — the two canonical launch configurations.
+- [BACKENDS.md](BACKENDS.md) — source-backed resolved backend and SM120 tables.
+- [RESULTS.md](RESULTS.md) — controlled, reasoning, tools, context, agentic, and
+  persistence measurements for both models.
+- [MEMORY-AND-PERSISTENCE.md](MEMORY-AND-PERSISTENCE.md) — GPU allocation and
+  hybrid state representation.
+- [CHANGES.md](CHANGES.md) — cumulative release and upstream history.
+- [PROVENANCE.md](PROVENANCE.md) — source, package, checkpoint, and tag identity.
+- [LIMITATIONS.md](LIMITATIONS.md) — what the evidence does and does not prove.
+- [`jpezzulli/pennyroyal-validation`](https://github.com/jpezzulli/pennyroyal-validation)
+  — maintained public validation harness and result catalog.
+
+## Engineering history
+
+The experimental path—including DFlash2 work and the HiCache/Mooncake/NIXL
+detour—is described at
+[msoexpert.com](https://msoexpert.com/articles/qwen38-dflash2-rtx-pro-6000/).
+Mooncake is not a fallback in this runtime; it was rejected and removed.
+
+## License
+
+The SGLang-derived source remains under Apache-2.0. Model checkpoints and
+third-party runtimes retain their own licenses.

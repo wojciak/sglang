@@ -625,7 +625,15 @@ class ModelConfig:
             context_length=(
                 context_length if context_length is not None else cfg.context_length
             ),
-            model_override_args=cfg.json_model_override_args,
+            model_override_args=(
+                (
+                    cfg.speculative_draft_model_override_args
+                    if cfg.speculative_draft_model_override_args is not None
+                    else cfg.json_model_override_args
+                )
+                if is_draft_model
+                else cfg.json_model_override_args
+            ),
             is_embedding=cfg.is_embedding,
             enable_multimodal=cfg.enable_multimodal,
             dtype=cfg.dtype,
@@ -743,6 +751,24 @@ class ModelConfig:
         if is_draft_model and self.hf_config.architectures[0] == "Qwen3NextForCausalLM":
             self.hf_config.architectures[0] = "Qwen3NextForCausalLMMTP"
             self.hf_config.num_nextn_predict_layers = 1
+
+        if (
+            is_draft_model
+            and self.hf_config.architectures[0] == "Qwen4ExpForConditionalGeneration"
+        ):
+            # The target's ModelConfig shares this hf_config object; deep-copy
+            # before the MTP rewrites below so the target keeps its full depth.
+            self.hf_config = copy.deepcopy(self.hf_config)
+            self.hf_text_config = get_hf_text_config(self.hf_config)
+            self.hf_config.architectures[0] = "Qwen4ExpForCausalLMMTP"
+            text_config = self.hf_text_config
+            text_config.num_nextn_predict_layers = 1
+            # Collapse to a single full_attention layer so the draft's
+            # full_attention_layer_ids is [0]. Qwen4ExpTextConfig.layers_block_type
+            # bypasses num_hidden_layers when layer_types is set.
+            text_config.num_hidden_layers = 1
+            text_config.layer_types = ["full_attention"]
+            text_config.full_attention_interval = 1
 
         if is_draft_model and self.hf_config.architectures[0] == "Qwen3MoeForCausalLM":
             self.hf_config.architectures[0] = "Qwen3MoeForCausalLMMTP"
@@ -1927,6 +1953,7 @@ multimodal_model_archs = [
     "Qwen3VLMoeForConditionalGeneration",
     "Qwen3_5ForConditionalGeneration",
     "Qwen3_5MoeForConditionalGeneration",
+    "Qwen4ExpForConditionalGeneration",
     "InternS2PreviewForConditionalGeneration",
     "InternS2MobiusForConditionalGeneration",
     "Qwen3ASRForConditionalGeneration",
@@ -1988,6 +2015,8 @@ multimodal_breakable_cuda_graph_supported_model_archs = [
     "PaddleOCRVLForConditionalGeneration",
     "Qwen3_5ForConditionalGeneration",
     "Qwen3_5MoeForConditionalGeneration",
+    # Qwen4-Exp is intentionally absent: QSA builds host-side sparse metadata
+    # per forward and cannot serve the breakable prefill capture.
     "MuseGlimmerForConditionalGeneration",
     "KimiK3ForConditionalGeneration",
     "KimiK25ForConditionalGeneration",

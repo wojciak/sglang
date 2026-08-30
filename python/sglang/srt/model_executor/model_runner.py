@@ -1049,6 +1049,36 @@ class ModelRunner:
         self.decode_cuda_graph_runner = capture.decode.runner
         self.graph_memory_usage = capture.memory_usage
         self.graph_time_usage = capture.time_usage
+        # gdn_mtp_cache_mode=none: capture the per-bucket SSM-state recovery graphs
+        # now that target_verify capture above allocated the recovery stash at its
+        # final addresses. Self-guards (no-op in full mode / non-recovery paths).
+        self.maybe_capture_gdn_recovery_graphs()
+
+    def maybe_capture_gdn_recovery_graphs(self):
+        """Capture per-bucket FlashInfer SSM-state recovery cuda graphs at warmup.
+
+        Called from init_cuda_graphs after the decode/target_verify graphs are
+        captured, so the per-layer recovery stash is already allocated at its
+        final addresses. HybridLinearAttnBackend pads the serving batch up to a
+        captured bucket and replays on the side stream, and owns the
+        capture-failure fallback to eager recovery -- so nothing is wrapped here.
+        """
+        if self.device != "cuda" or self.is_draft_worker:
+            return
+        if self.server_args.gdn_mtp_cache_mode == "full":
+            return
+
+        from sglang.srt.layers.attention.hybrid_linear_attn_backend import (
+            HybridLinearAttnBackend,
+        )
+
+        if not isinstance(self.attn_backend, HybridLinearAttnBackend):
+            return
+        if self.decode_cuda_graph_runner is None:
+            return
+        self.attn_backend.capture_recovery_graphs(
+            self.decode_cuda_graph_runner.capture_bs
+        )
 
     def init_routed_experts_capturer(self):
         if self.is_draft_worker:
@@ -1679,6 +1709,12 @@ class ModelRunner:
             forward_batch.mamba_cow_src_indices is not None
             and len(forward_batch.mamba_cow_src_indices) > 0
         ):
+            # A HiCache load publishes the radix slot layerwise on its H->D
+            # stream.  Deferred COW reads the complete source slot at once, so
+            # it must wait for the final layer rather than racing ahead of the
+            # per-layer attention waits and copying an uninitialized source
+            # over the independently restored request slot.
+            pool.wait_for_hicache_load_complete()
             if pool.mamba_ckpt_pool is not None:
                 # int8 checkpoints: dequantize src int8 ckpt slot into the active bf16 dst.
                 pool.mamba_ckpt_pool.load_to_active(

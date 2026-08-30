@@ -40,7 +40,10 @@ from sglang.srt.distributed.parallel_state import (
     patch_tensor_parallel_group,
 )
 from sglang.srt.environ import envs
-from sglang.srt.managers.schedule_batch import set_mamba_track_indices_from_reqs
+from sglang.srt.managers.schedule_batch import (
+    mamba_lazy_spec_in_window,
+    set_mamba_track_indices_from_reqs,
+)
 from sglang.srt.managers.utils import _async_d2h
 from sglang.srt.mem_cache.allocation import (
     assign_req_to_token_pool as assign_req_to_token_pool,
@@ -49,6 +52,7 @@ from sglang.srt.mem_cache.allocation import (
     assign_req_to_token_pool_func as assign_req_to_token_pool_func,
 )
 from sglang.srt.runtime_context import (
+    get_exec,
     get_spec,
     mamba_extra_buffer_enabled,
     mamba_extra_buffer_lazy_enabled,
@@ -766,6 +770,37 @@ def move_accept_tokens_to_target_kvcache(
     )
 
 
+def _recover_ssm_track_unreachable(batch: ScheduleBatch) -> bool:
+    """Whether RecoverSSM may drop this verify's mamba-track plan entirely.
+
+    RecoverSSM (``--gdn-mtp-cache-mode none``) caches no intermediate h, so its
+    interval checkpoint is a second full per-GDN-layer recovery sweep rather
+    than a scatter out of a cache (see
+    ``HybridLinearAttnBackend._no_cache_mtp_recompute``). When no request can
+    reach a track boundary this step that sweep only refolds h_0 into the
+    reserved discard slot, so dropping the plan lets the commit path skip both
+    it and its conv counterpart. Only RecoverSSM opts in: the other modes
+    checkpoint with a scatter whose cost does not scale with the layer count.
+
+    Reuses ``mamba_lazy_spec_in_window``, whose 2x draft-token window absorbs
+    ``kv_committed_len`` lagging the device ``seq_lens`` under overlap. True
+    therefore means a crossing is *impossible* this step, never merely absent,
+    so a real checkpoint can never be skipped -- which is what keeps this
+    consistent with the independently computed ping-pong advance in
+    ``BatchResultProcessor._mamba_check_track_boundary``.
+    """
+    if get_exec().mamba.gdn_mtp_cache_mode != "none":
+        return False
+    max_draft_tokens = max_speculative_num_draft_tokens()
+    if max_draft_tokens is None:
+        return False
+    mamba_track_interval = get_exec().mamba.mamba_track_interval
+    return not any(
+        mamba_lazy_spec_in_window(req, mamba_track_interval, max_draft_tokens)
+        for req in batch.reqs
+    )
+
+
 def prepare_mamba_track_for_verify(batch: ScheduleBatch) -> None:
     """Rebuild mamba track indices from reqs before a TARGET_VERIFY forward.
 
@@ -777,8 +812,18 @@ def prepare_mamba_track_for_verify(batch: ScheduleBatch) -> None:
 
     Lazy: gather the positions planned by mamba_lazy_spec_prepare. Runs
     inside forward isolation, so it must not mutate req/pool state.
+
+    RecoverSSM: leave the plan unset on steps where no crossing is reachable,
+    which elides a whole per-GDN-layer boundary recovery sweep.
     """
     if not mamba_extra_buffer_enabled():
+        return
+    if _recover_ssm_track_unreachable(batch):
+        # Cleared explicitly: a plan built for an earlier step would otherwise
+        # survive here and re-arm the boundary sweep against stale slots.
+        batch.mamba_track_indices = None
+        batch.mamba_track_mask = None
+        batch.mamba_track_seqlens = None
         return
     track_positions = None
     if mamba_extra_buffer_lazy_enabled():
@@ -806,6 +851,23 @@ def _verify_commit_step_indices(
     mamba-track interval-crossing step (-1 = no crossing; None when tracking
     is off)."""
     bs = accept_lens.shape[0]
+    if accept_index.is_cuda:
+        from sglang.kernels.ops.mamba.mamba_state_scatter_triton import (
+            fused_commit_track_indices,
+        )
+
+        track_interval = (
+            get_exec().mamba.mamba_track_interval
+            if batch.mamba_track_indices is not None
+            else 0
+        )
+        return fused_commit_track_indices(
+            accept_index.contiguous(),
+            accept_lens,
+            batch.seq_lens if track_interval > 0 else None,
+            draft_token_num,
+            track_interval,
+        )
     accept_indices_offset = torch.arange(
         0,
         bs * draft_token_num,
@@ -827,9 +889,13 @@ def _verify_commit_step_indices(
         != seq_lens_post_verify // mamba_track_interval
     )
     tracking_point = seq_lens_post_verify // mamba_track_interval * mamba_track_interval
-    to_track_ith = torch.clamp(tracking_point - seq_lens_pre_verify - 1, min=0).to(
-        torch.int64
-    )
+    to_track_ith = torch.clamp(
+        torch.minimum(
+            tracking_point - seq_lens_pre_verify,
+            accept_lens - 1,
+        ),
+        min=0,
+    ).to(torch.int64)
     candidate_track_steps = accept_index[req_idx, to_track_ith] - accept_indices_offset
     mamba_steps_to_track = torch.where(
         to_track_mask,
@@ -999,9 +1065,10 @@ def commit_mamba_states_after_verify(
             seq_post = batch.seq_lens + accept_lens
             to_track_mask = seq_pre // ti != seq_post // ti
             tracking_point = seq_post // ti * ti
-            to_track_ith = torch.clamp(tracking_point - seq_pre - 1, min=0).to(
-                torch.int64
-            )
+            to_track_ith = torch.clamp(
+                torch.minimum(tracking_point - seq_pre, accept_lens - 1),
+                min=0,
+            ).to(torch.int64)
             candidate = accept_index[req_idx, to_track_ith] - accept_indices_offset
             mamba_steps_to_track = torch.where(
                 to_track_mask, candidate, torch.full_like(candidate, -1)

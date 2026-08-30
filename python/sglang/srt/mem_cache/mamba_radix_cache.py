@@ -97,6 +97,8 @@ class TreeNode:
         self.mamba_last_access_time = self.last_access_time
 
         self.hit_count = 0
+        # QSA compressed pages ending exactly at this node's group boundary
+        # (one entry per registered page ledger); None on non-boundary nodes.
         self.host_ref_counter = 0
         self.host_mamba_ref_counter = 0
         # store the host indices of KV cache
@@ -573,8 +575,19 @@ class MambaRadixCache(BasePrefixCache):
                 if write_pos_buf is not None:
                     cache_len -= int(write_pos_buf[req.mamba_pool_idx].item())
                     write_pos_buf[req.mamba_pool_idx] = 0
-            if cache_len is None:
-                cache_len = 0
+            if cache_len is None or cache_len == 0:
+                # Nothing to cache: free KV and mamba slots without inserting
+                # a key_len=0 ghost node into the radix tree. Such empty nodes
+                # poison subsequent match_prefix calls by serving as a stale
+                # mamba COW source with best_value_len=0. Only free the
+                # unprotected part of kv_indices.
+                self.token_to_kv_pool_allocator.free_segment(
+                    kv_indices[req.cache_protected_len :],
+                    start_pos=req.cache_protected_len,
+                )
+                self.req_to_token_pool.free_mamba_cache(req)
+                self.dec_lock_ref(req.last_node)
+                return
             if cache_len != len(token_ids):
                 cache_end_idx = max(cache_len, req.kv.cache_protected_len)
                 self.token_to_kv_pool_allocator.free_segment(
@@ -759,7 +772,6 @@ class MambaRadixCache(BasePrefixCache):
         new_prefix_len, mamba_exist = result.prefix_len, result.mamba_exist
         if mamba_exist:
             self._free_mamba_value(mamba_value_donated)
-
         # The prefix indices could be updated, reuse it
         match_result = self.match_prefix(
             MatchPrefixParams(

@@ -175,6 +175,7 @@ ATTENTION_BACKEND_CHOICES = [
     "flex_attention",
     "dsa",
     "nsa",  # Deprecated alias for "dsa"
+    "qsa",
     "dsv4",
     "compressed",  # Deprecated alias for "dsv4"
     # NVIDIA specific
@@ -2076,6 +2077,13 @@ class ServerArgs:
         "The specific draft model version to use. It can be a branch name, a tag name, or a commit id. If unspecified, will use the default version.",
         NS("spec"),
     ] = None
+    speculative_draft_model_override_args: A[
+        Optional[str],
+        "A dictionary in JSON string format used to override the speculative "
+        "draft model configuration. When unset, the draft inherits "
+        "--json-model-override-args for backward compatibility.",
+        NS("spec"),
+    ] = None
     speculative_draft_load_format: A[
         Optional[str],
         Arg(
@@ -2664,6 +2672,17 @@ class ServerArgs:
         ),
         NS("exec.mamba"),
     ] = None
+    ple_offload_embedding: A[
+        Optional[bool],
+        Arg(
+            help="Offload Qwen4 PLE n-gram embedding weights to CPU pinned "
+            "memory. Enabled by default for BF16 Qwen4-Exp on CUDA; use "
+            "--no-ple-offload-embedding to disable.",
+            action=argparse.BooleanOptionalAction,
+            resolvable=True,
+        ),
+        NS("exec.offload"),
+    ] = None
     linear_attn_verify_backend: A[
         Optional[str],
         Arg(
@@ -2674,6 +2693,19 @@ class ServerArgs:
     ] = None
     # ReplaySSM buffered output-only linear-attn decode (GDN + KDA): per-slot
     # ring + periodic flush to cut per-step HBM state traffic.
+    gdn_mtp_cache_mode: A[
+        str,
+        Arg(
+            help="Intermediate h-state cache mode for GDN MTP verify. "
+            "'full' (default) caches h at every draft-token position. "
+            "'none' skips intermediate caching and reconstructs h_K after verify by "
+            "re-running the GDN recurrence from the committed h_0 over the accepted "
+            "draft prefix. 'none' trades extra post-verify recovery compute for "
+            "freeing the intermediate_ssm buffer.",
+            choices=["full", "none"],
+        ),
+        NS("exec.mamba"),
+    ] = "full"
     enable_linear_replayssm: A[
         bool,
         "Enable the ReplaySSM buffered output-only linear-attn decode kernel. "
@@ -3647,6 +3679,14 @@ class ServerArgs:
         "The path of the JSON configuration file for msProbe. If specified, enables msProbe dump.",
         NS("observability"),
     ] = None
+
+    def get_draft_model_override_args(self) -> str:
+        cfg = resolving_view(self)
+        return (
+            cfg.speculative_draft_model_override_args
+            if cfg.speculative_draft_model_override_args is not None
+            else cfg.json_model_override_args
+        )
 
     def __post_init__(self):
         """Construction leaves the record at what the caller asked for.
